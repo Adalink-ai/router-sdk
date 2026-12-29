@@ -17,6 +17,8 @@ As rotas de **uso** do Router, autenticadas pela chave de aplicação:
 | Mensagens (formato Anthropic) | `router.messages.create()` | `POST /v1/router/anthropic/v1/messages` |
 | Embeddings | `router.embeddings.create()` | `POST /v1/router/openai/embeddings` |
 | Modelos disponíveis | `router.models.list()` | `GET /v1/router/openai/models` |
+| Objeto no formato do seu schema | `router.chat.completions.createObject()` | `POST /v1/router/openai/chat/completions` |
+| Token curto da pessoa logada | `router.userTokens.create()` | `POST /v1/router/user-token` |
 | Decisão de roteador | `router.decide()` | `POST /v1/router/decide` |
 | Retomar geração | `router.generations.stream()` | `GET /v1/router/generations/{id}/stream` |
 | Cancelar geração | `router.generations.cancel()` | `POST /v1/router/generations/{id}/cancel` |
@@ -71,6 +73,69 @@ Sem argumentos, `createRouter()` lê `ADALINK_ROUTER_API_KEY` e
 | um alias | O alias aponta para o modelo definido pela organização ou pela plataforma |
 
 `router.models.list()` devolve o que a sua chave pode chamar.
+
+## Qual chave usar e quem paga
+
+| | Aplicativo da Adalink | Aplicação da organização |
+|---|---|---|
+| Quando usar | App com login pelo Adaflow | Rotina sem pessoa logada, ou app de uma organização só |
+| Onde se cria | Central do console, por superadmin da Adalink | Tela **Aplicações**, por Criador ou Administrador |
+| Chaves | Uma para todas as organizações liberadas | Uma por organização |
+| Quem paga | Com `userToken`, a organização da pessoa. Sem ele, a dona do app | A organização da chave |
+| `userToken` | Aceito | Recusado com 403 |
+
+A chave fica só no servidor do app, nunca no navegador.
+
+### Chamada em nome da pessoa logada
+
+Envie o JWT do SSO do Adaflow em `userToken`, a cada chamada:
+
+```ts
+await router.chat.completions.create(
+  { model: 'adalink/auto', messages },
+  { userToken: session.token },
+);
+```
+
+`userToken` vazio lança `RouterError` antes de sair do servidor: sem a pessoa, a
+cobrança iria para a organização dona do app.
+
+O JWT vence em 15 minutos. Para um trabalho que segue depois disso, troque-o por
+um token curto, que vale por `expiresIn` segundos e cai no logout da pessoa:
+
+```ts
+const { token } = await router.userTokens.create(session.token);
+await router.chat.completions.create({ model: 'adalink/auto', messages }, { userToken: token });
+```
+
+## Objeto no formato do seu schema
+
+```ts
+import { pdfPart } from '@adaflow/router-sdk';
+
+const { data } = await router.chat.completions.createObject<{ vencimento: string | null }>({
+  model: 'anthropic/claude-haiku-4.5',
+  name: 'documento',
+  schema: {
+    type: 'object',
+    properties: { vencimento: { type: ['string', 'null'] } },
+    required: ['vencimento'],
+    additionalProperties: false,
+  },
+  messages: [
+    {
+      role: 'user',
+      content: [{ type: 'text', text: 'Quando este documento vence?' }, pdfPart(bytes, 'alvara.pdf')],
+    },
+  ],
+});
+```
+
+Resposta cortada, filtrada ou ilegível vira `RouterObjectError` (`truncated`,
+`content_filter`, `invalid_json`). O Router repassa o schema ao provedor e não
+confere o resultado: valide os campos antes de gravar.
+
+Para imagem, use `imagePart` com os bytes ou com uma URL `https://`.
 
 ## Streaming
 

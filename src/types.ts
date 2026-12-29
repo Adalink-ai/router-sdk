@@ -32,6 +32,12 @@ export interface AdalinkExtensions {
 // Chat (formato OpenAI)
 // ---------------------------------------------------------------------------
 
+/** Imagem numa mensagem `user`. Monte com `imagePart`. */
+export type ChatImagePart = { type: 'image_url'; image_url: { url: string; detail?: string } };
+
+/** PDF numa mensagem `user`. Monte com `pdfPart`. */
+export type ChatFilePart = { type: 'file'; file: { filename?: string; file_data: string } };
+
 export interface ChatMessage {
   role: 'system' | 'developer' | 'user' | 'assistant' | 'tool';
   content?: string | Array<Record<string, unknown>> | null;
@@ -253,6 +259,16 @@ export interface DecideResponse {
 // ---------------------------------------------------------------------------
 // Gerações retomáveis
 // ---------------------------------------------------------------------------
+
+/** Token curto do Router, que representa a pessoa logada depois que o JWT vence. */
+export interface RouterUserToken {
+  /** Envie em `userToken`, com a chave do MESMO aplicativo. */
+  token: string;
+  /** Validade em segundos. */
+  expiresIn: number;
+  /** Quando vence (ISO 8601). O logout da pessoa também o encerra. */
+  expiresAt: string;
+}
 
 export interface GenerationCancelResponse {
   generation_id: string;

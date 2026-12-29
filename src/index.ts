@@ -12,6 +12,9 @@ export {
 } from './errors.js';
 export type { RouterErrorCode, RouterErrorReason } from './errors.js';
 
+export { RouterObjectError, imagePart, pdfPart } from './object.js';
+export type { ChatObjectRequest, ChatObjectResult } from './object.js';
+
 export { parseRouting } from './meta.js';
 export type { ResponseMeta, RoutingInfo, WithMeta } from './meta.js';
 
@@ -26,6 +29,8 @@ export type {
   ChatCompletion,
   ChatCompletionChunk,
   ChatCompletionRequest,
+  ChatFilePart,
+  ChatImagePart,
   ChatMessage,
   ChatTool,
   ChatToolCall,
@@ -38,4 +43,5 @@ export type {
   MessagesRequest,
   ModelList,
   RouterModel,
+  RouterUserToken,
 } from './types.js';

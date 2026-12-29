@@ -10,6 +10,7 @@
 import { RouterApiError, RouterError, apiErrorFromBody } from './errors.js';
 import { HttpClient, type RequestOptions, type RouterClientOptions } from './http.js';
 import { metaFromHeaders, withMeta, type WithMeta } from './meta.js';
+import { readObject, toObjectBody, type ChatObjectRequest, type ChatObjectResult } from './object.js';
 import { RouterStream, STREAM_DONE, type SseEvent, type StreamDecoder } from './sse.js';
 import type {
   AdalinkExtensions,
@@ -25,6 +26,7 @@ import type {
   GenerationCancelResponse,
   MessagesRequest,
   ModelList,
+  RouterUserToken,
 } from './types.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -102,6 +104,17 @@ class ChatCompletions {
     }
     const { data, response } = await this.#http.json<ChatCompletion>({ method: 'POST', path, body, options });
     return withMeta(data, metaFromHeaders(response.headers));
+  }
+
+  /**
+   * Pede a resposta no formato do `schema` e devolve o objeto já lido. O Router
+   * repassa o schema ao provedor e não confere o resultado: valide os campos
+   * antes de gravar. Resposta cortada, filtrada ou ilegível vira
+   * `RouterObjectError`, nunca dado parcial.
+   */
+  async createObject<T>(request: ChatObjectRequest, options?: RequestOptions): Promise<ChatObjectResult<T>> {
+    const completion = await this.create(toObjectBody(request), options);
+    return readObject<T>(completion, completion.meta);
   }
 }
 
@@ -251,6 +264,27 @@ class Generations {
   }
 }
 
+class UserTokens {
+  readonly #http: HttpClient;
+  constructor(http: HttpClient) {
+    this.#http = http;
+  }
+
+  /**
+   * Troca o JWT do SSO do Adaflow, que vence em 15 minutos, por um token curto
+   * do Router, para um trabalho que continua depois que a pessoa sai da tela.
+   * Só com a chave de um Aplicativo da Adalink, e só a partir do JWT.
+   */
+  async create(jwt: string, options: Omit<RequestOptions, 'userToken'> = {}): Promise<WithMeta<RouterUserToken>> {
+    const { data, response } = await this.#http.json<RouterUserToken>({
+      method: 'POST',
+      path: '/v1/router/user-token',
+      options: { ...options, userToken: jwt },
+    });
+    return withMeta(data, metaFromHeaders(response.headers));
+  }
+}
+
 export class AdalinkRouter {
   /** Chat no formato da OpenAI: `router.chat.completions.create(...)`. */
   readonly chat: Chat;
@@ -262,6 +296,8 @@ export class AdalinkRouter {
   readonly models: Models;
   /** Retomada e cancelamento de gerações retomáveis. */
   readonly generations: Generations;
+  /** Token curto da pessoa logada, para trabalho em segundo plano. */
+  readonly userTokens: UserTokens;
 
   readonly #http: HttpClient;
 
@@ -272,6 +308,7 @@ export class AdalinkRouter {
     this.embeddings = new Embeddings(this.#http);
     this.models = new Models(this.#http);
     this.generations = new Generations(this.#http);
+    this.userTokens = new UserTokens(this.#http);
   }
 
   /** Endereço do api-gateway em uso. */

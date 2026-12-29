@@ -45,8 +45,24 @@ export interface RouterClientOptions {
   fetch?: FetchLike;
 }
 
+/** Cabeçalho que leva a pessoa logada. */
+const USER_TOKEN_HEADER = 'x-adalink-user-token';
+
 /** Opções de uma chamada, que sobrepõem as do cliente. */
 export interface RequestOptions {
+  /**
+   * Pessoa logada: o JWT do SSO do Adaflow ou o token curto de
+   * `router.userTokens.create()`. Só vale com a chave de um Aplicativo da
+   * Adalink; com chave de aplicação comum o Router responde 403.
+   *
+   * Com ele, o consumo é da pessoa e da organização dela. Sem ele, é da
+   * organização dona do aplicativo. Por isso valor vazio é recusado aqui: uma
+   * sessão perdida não pode virar cobrança na organização errada.
+   *
+   * Vai por chamada, e não no cliente, para um cliente compartilhado pelo
+   * servidor nunca misturar duas pessoas.
+   */
+  userToken?: string;
   /** Cancela a chamada (e o stream, se já aberto). */
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -167,6 +183,13 @@ export class HttpClient {
     if (userSignal?.aborted) onUserAbort();
     else userSignal?.addEventListener('abort', onUserAbort, { once: true });
 
+    const userToken = 'userToken' in options ? options.userToken?.trim() : undefined;
+    if ('userToken' in options && !userToken) {
+      throw new RouterError(
+        'userToken vazio. Envie o login da pessoa, ou retire a opção para cobrar a organização dona do aplicativo.',
+      );
+    }
+
     const headers: Record<string, string> = {
       accept: req.stream ? 'text/event-stream' : 'application/json',
       'user-agent': `adalink-router-sdk/${SDK_VERSION}`,
@@ -174,6 +197,7 @@ export class HttpClient {
       ...req.headers,
       ...options.headers,
       authorization: `Bearer ${this.#apiKey}`,
+      ...(userToken ? { [USER_TOKEN_HEADER]: userToken } : {}),
     };
     const hasBody = req.body !== undefined;
     if (hasBody) headers['content-type'] = 'application/json';
